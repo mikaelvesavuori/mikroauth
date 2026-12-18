@@ -107,10 +107,6 @@ If you didn't request this link, please ignore this email.
     <p>Click the button below to log in to your account:</p>
     <a href="${magicLink}" class="button">Login to Your Account</a>
 
-    <p>
-      Hello, this is a test email! Hallå, MikroMail has international support for, among others, español, français, português, 中文, 日本語, and Русский!
-    </p>
-
     <div class="security-info">
       <h3>Security Information:</h3>
       <ul>

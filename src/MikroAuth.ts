@@ -55,7 +55,8 @@ export class MikroAuth {
     const config = new MikroConf(
       mikroauthOptions({ auth: options.auth, email: options.email })
     ).get() as CombinedConfiguration;
-    if (config.auth.debug) console.log('Using configuration:', config);
+    if (config.auth.debug)
+      console.log('Using configuration:', this.redactSecrets(config));
     this.config = config;
 
     this.email = emailProvider || new InMemoryEmailProvider();
@@ -64,6 +65,30 @@ export class MikroAuth {
     this.templates = new MagicLinkEmailTemplates(config?.auth.templates);
 
     this.checkIfUsingDefaultCredentialsInProduction();
+  }
+
+  /**
+   * @description Return a copy of the configuration with sensitive values redacted.
+   */
+  private redactSecrets(config: CombinedConfiguration): CombinedConfiguration {
+    const redacted = JSON.parse(JSON.stringify(config));
+    const secretKeys = ['jwtSecret', 'password', 'encryptionKey'];
+
+    const redact = (obj: any) => {
+      if (!obj || typeof obj !== 'object') return;
+      for (const key of Object.keys(obj)) {
+        if (
+          secretKeys.includes(key) &&
+          typeof obj[key] === 'string' &&
+          obj[key]
+        ) {
+          obj[key] = '[REDACTED]';
+        } else if (typeof obj[key] === 'object') redact(obj[key]);
+      }
+    };
+
+    redact(redacted);
+    return redacted;
   }
 
   /**
@@ -98,13 +123,15 @@ export class MikroAuth {
    * @description Generate a JWT for an authenticated user.
    */
   public generateJsonWebToken(user: UserIdentity): string {
-    return this.jwtService.sign({
-      sub: user.id,
-      email: user.email,
-      username: user.username,
-      role: user.role,
-      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24
-    });
+    return this.jwtService.sign(
+      {
+        sub: user.id,
+        email: user.email,
+        username: user.username,
+        role: user.role
+      },
+      { exp: this.config.auth.jwtExpirySeconds }
+    );
   }
 
   /**
@@ -150,10 +177,14 @@ export class MikroAuth {
    */
   private generateMagicLinkUrl(params: MagicLinkUrlParams): string {
     const { token, email, appUrl } = params;
-    const baseUrl = appUrl || this.config.auth.appUrl;
 
     try {
-      new URL(baseUrl); // Validate base URL format
+      const baseUrl = appUrl || this.config.auth.appUrl;
+      const url = new URL(baseUrl); // Validate base URL format
+
+      if (url.protocol !== 'http:' && url.protocol !== 'https:')
+        throw new Error('Base URL must use http or https');
+
       return `${baseUrl}?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
     } catch (_error) {
       throw new Error('Invalid base URL configuration');
@@ -247,8 +278,7 @@ export class MikroAuth {
         lastLogin: createdAt,
         metadata: {
           ip: ip || 'unknown'
-        },
-        exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 // 24 hours
+        }
       };
 
       const accessToken = this.jwtService.sign(payload, {
@@ -310,8 +340,7 @@ export class MikroAuth {
         lastLogin: metadata.createdAt,
         metadata: {
           ip: metadata.ipAddress
-        },
-        exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 // 24 hours
+        }
       };
 
       const accessToken = this.jwtService.sign(payload, {

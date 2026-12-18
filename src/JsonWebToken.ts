@@ -88,7 +88,7 @@ export class JsonWebToken {
     const dataToVerify = `${headerB64}.${payloadB64}`;
     const expectedSignature = this.createSignature(dataToVerify);
 
-    if (expectedSignature !== decoded.signature)
+    if (!this.signaturesMatch(expectedSignature, decoded.signature))
       throw new Error('Invalid signature');
 
     const payload = decoded.payload;
@@ -132,6 +132,24 @@ export class JsonWebToken {
     } catch (_error) {
       throw new Error('Failed to decode token');
     }
+  }
+
+  /**
+   * @description Compare two signatures in constant time to prevent timing attacks.
+   * @param a Expected signature (base64url).
+   * @param b Provided signature (base64url).
+   */
+  private signaturesMatch(a: string, b: string): boolean {
+    const aBuffer = Buffer.from(a);
+    const bBuffer = Buffer.from(b);
+
+    if (aBuffer.length !== bBuffer.length) {
+      // Still perform a comparison to keep timing roughly constant
+      crypto.timingSafeEqual(aBuffer, aBuffer);
+      return false;
+    }
+
+    return crypto.timingSafeEqual(aBuffer, bBuffer);
   }
 
   /**

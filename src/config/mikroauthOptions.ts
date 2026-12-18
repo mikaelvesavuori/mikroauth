@@ -103,6 +103,7 @@ export const mikroauthOptions = (customConfig?: Record<string, any>) => {
       {
         flag: '--debug',
         path: 'storage.debug',
+        isFlag: true,
         defaultValue: defaults.storage.debug
       },
       // Server configuration
@@ -123,7 +124,7 @@ export const mikroauthOptions = (customConfig?: Record<string, any>) => {
         defaultValue: defaults.server.useHttps
       },
       {
-        flag: '--https',
+        flag: '--http2',
         path: 'server.useHttp2',
         isFlag: true,
         defaultValue: defaults.server.useHttp2

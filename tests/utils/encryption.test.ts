@@ -1,3 +1,5 @@
+import { createCipheriv, randomBytes, scryptSync } from 'node:crypto';
+
 import { describe, expect, test } from 'vitest';
 
 import { Encryption } from '../../src/utils/encryption.js';
@@ -83,14 +85,31 @@ describe('Encryption', () => {
     const encryption = new Encryption('test-key');
     const encrypted = encryption.encrypt('test');
 
-    // Should be in format: iv:authTag:ciphertext
+    // Should be in format: v1:salt:iv:authTag:ciphertext
     const parts = encrypted.split(':');
-    expect(parts).toHaveLength(3);
+    expect(parts).toHaveLength(5);
+    expect(parts[0]).toBe('v1');
 
     // Each part should be hex-encoded
-    expect(parts[0]).toMatch(/^[0-9a-f]+$/); // IV
-    expect(parts[1]).toMatch(/^[0-9a-f]+$/); // Auth tag
-    expect(parts[2]).toMatch(/^[0-9a-f]+$/); // Ciphertext
+    expect(parts[1]).toMatch(/^[0-9a-f]+$/); // Salt
+    expect(parts[2]).toMatch(/^[0-9a-f]+$/); // IV
+    expect(parts[3]).toMatch(/^[0-9a-f]+$/); // Auth tag
+    expect(parts[4]).toMatch(/^[0-9a-f]+$/); // Ciphertext
+  });
+
+  test('It should decrypt legacy iv:authTag:ciphertext values', () => {
+    // Produce a legacy-format ciphertext using the static salt derivation
+    const key = scryptSync('test-key', 'mikroauth-salt', 32);
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([
+      cipher.update('legacy data', 'utf8'),
+      cipher.final()
+    ]);
+    const legacyValue = `${iv.toString('hex')}:${cipher.getAuthTag().toString('hex')}:${encrypted.toString('hex')}`;
+
+    const encryption = new Encryption('test-key');
+    expect(encryption.decrypt(legacyValue)).toBe('legacy data');
   });
 
   test('It should fail to decrypt with wrong key', () => {
@@ -118,7 +137,7 @@ describe('Encryption', () => {
     // Valid format but corrupted data
     const validEncrypted = encryption.encrypt('test');
     const parts = validEncrypted.split(':');
-    const corrupted = `${parts[0]}:${parts[1]}:0000${parts[2]}`;
+    const corrupted = `${parts[0]}:${parts[1]}:${parts[2]}:${parts[3]}:0000${parts[4]}`;
 
     expect(() => encryption.decrypt(corrupted)).toThrow();
   });
@@ -129,7 +148,7 @@ describe('Encryption', () => {
 
     // Tamper with the ciphertext
     const parts = encrypted.split(':');
-    const tampered = `${parts[0]}:${parts[1]}:ff${parts[2].substring(2)}`;
+    const tampered = `${parts[0]}:${parts[1]}:${parts[2]}:${parts[3]}:ff${parts[4].substring(2)}`;
 
     // GCM authentication should detect tampering
     expect(() => encryption.decrypt(tampered)).toThrow();
@@ -141,7 +160,7 @@ describe('Encryption', () => {
 
     // Tamper with the auth tag
     const parts = encrypted.split(':');
-    const tampered = `${parts[0]}:00${parts[1].substring(2)}:${parts[2]}`;
+    const tampered = `${parts[0]}:${parts[1]}:${parts[2]}:00${parts[3].substring(2)}:${parts[4]}`;
 
     expect(() => encryption.decrypt(tampered)).toThrow();
   });

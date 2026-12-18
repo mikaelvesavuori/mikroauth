@@ -1,7 +1,7 @@
 {
   "name": "mikroauth",
   "description": "Dead-simple magic link authentication that is useful, lightweight, and uncluttered.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Mikael Vesavuori",
   "license": "MIT",
   "keywords": [
@@ -11,6 +11,7 @@
     "email-link",
     "email-sign-in"
   ],
+  "types": "lib/index.d.ts",
   "main": "lib/index.js",
   "module": "lib/index.mjs",
   "repository": {
@@ -23,6 +24,7 @@
   "homepage": "https://github.com/mikaelvesavuori/mikroauth",
   "exports": {
     ".": {
+      "types": "./lib/index.d.ts",
       "require": "./lib/index.js",
       "import": "./lib/index.mjs"
     }
@@ -39,11 +41,11 @@
     "start": "npx tsx src/cli.ts --forceAuth",
     "test": "npm run test:licenses && npm run test:types && npm run lint && npm run test:unit",
     "test:types": "npx type-coverage --at-least 85 --strict --ignore-files \"tests/**/*.ts\" --ignore-files \"*.ts\" --ignore-files \"src/application/errors/*.ts\" --ignore-files \"testdata/*.ts\"",
-    "test:licenses": "npx license-compliance --direct --allow 'MIT;MIT-0;ISC;0BSD;BSD-2-Clause;BSD-3-Clause;Apache-2.0;Unlicense;CC0-1.0' --exclude \"/^mikro*\"",
+    "test:licenses": "npx license-compliance --direct --allow 'MIT;MIT-0;ISC;0BSD;BSD-2-Clause;BSD-3-Clause;Apache-2.0;Unlicense;CC0-1.0' --exclude \"/^mikro*;@biomejs/biome\"",
     "test:unit": "npx vitest run --coverage",
     "test:watch": "npx vitest --watch",
     "build": "npm run clean && npm run build:tsup",
-    "build:tsup": "npm run clean && tsup --config tsup.config.js",
+    "build:tsup": "tsup --config tsup.config.js",
     "clean": "rm -rf lib && rm -rf dist",
     "lint": "npx @biomejs/biome check --write ./src ./tests",
     "package": "npm pack",
@@ -51,21 +53,21 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@biomejs/biome": "2",
-    "@types/node": "latest",
-    "@vitest/coverage-v8": "4",
-    "husky": "9",
-    "license-compliance": "latest",
-    "tsup": "8",
-    "tsx": "latest",
-    "type-coverage": "2",
-    "typescript": "5",
-    "vitest": "4"
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^4.1.12",
+    "husky": "^9.1.7",
+    "license-compliance": "^4.0.0",
+    "tsup": "^8.5.1",
+    "tsx": "^4.23.16",
+    "type-coverage": "^2.31.3",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
   },
   "dependencies": {
-    "mikroconf": "latest",
-    "mikromail": "latest",
-    "mikroserve": "latest",
-    "pikodb": "latest"
+    "mikroconf": "^1.0.0",
+    "mikromail": "^1.0.0",
+    "mikroserve": "^1.1.1",
+    "pikodb": "^2.0.0"
   }
 }

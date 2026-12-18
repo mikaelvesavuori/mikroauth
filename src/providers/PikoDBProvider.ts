@@ -64,11 +64,54 @@ export class PikoDBProvider implements StorageProvider {
   }
 
   /**
-   * @description Delete a key.
+   * @description Delete a key (and any matching collection).
    */
   async delete(key: string): Promise<void> {
-    const dbKey = `${this.PREFIX_KV}${key}`;
-    await this.db.delete(this.TABLE_NAME, dbKey);
+    await this.db.delete(this.TABLE_NAME, `${this.PREFIX_KV}${key}`);
+    await this.db.delete(this.TABLE_NAME, `${this.PREFIX_COLLECTION}${key}`);
+  }
+
+  /**
+   * @description Read a collection together with its expiration timestamp.
+   */
+  private async readCollection(
+    collectionKey: string
+  ): Promise<{ items: string[]; expiration: number | null } | null> {
+    const dbKey = `${this.PREFIX_COLLECTION}${collectionKey}`;
+    const record = await this.db.getRecord<string>(this.TABLE_NAME, dbKey);
+
+    if (!record) return null;
+
+    const decrypted = this.encryption
+      ? this.encryption.decrypt(record.value)
+      : record.value;
+
+    return {
+      items: JSON.parse(decrypted),
+      expiration: record.expiration ?? null
+    };
+  }
+
+  /**
+   * @description Write a collection, preserving the given expiration timestamp.
+   */
+  private async writeCollection(
+    collectionKey: string,
+    items: string[],
+    expiration: number | null
+  ): Promise<void> {
+    const dbKey = `${this.PREFIX_COLLECTION}${collectionKey}`;
+    const serialized = JSON.stringify(items);
+    const storedValue = this.encryption
+      ? this.encryption.encrypt(serialized)
+      : serialized;
+
+    await this.db.write(
+      this.TABLE_NAME,
+      dbKey,
+      storedValue,
+      expiration ?? undefined
+    );
   }
 
   /**
@@ -79,29 +122,16 @@ export class PikoDBProvider implements StorageProvider {
     item: string,
     expirySeconds?: number
   ): Promise<void> {
-    const dbKey = `${this.PREFIX_COLLECTION}${collectionKey}`;
-
-    const existingCollection = await this.db.get(this.TABLE_NAME, dbKey);
-
-    let collection: string[] = [];
-    if (existingCollection) {
-      const decrypted = this.encryption
-        ? this.encryption.decrypt(existingCollection)
-        : existingCollection;
-      collection = JSON.parse(decrypted);
-    }
+    const existing = await this.readCollection(collectionKey);
+    const collection = existing?.items ?? [];
 
     if (!collection.includes(item)) collection.push(item);
 
-    const serialized = JSON.stringify(collection);
-    const storedValue = this.encryption
-      ? this.encryption.encrypt(serialized)
-      : serialized;
     const expiration = expirySeconds
       ? Date.now() + expirySeconds * 1000
-      : undefined;
+      : (existing?.expiration ?? null);
 
-    await this.db.write(this.TABLE_NAME, dbKey, storedValue, expiration);
+    await this.writeCollection(collectionKey, collection, expiration);
   }
 
   /**
@@ -111,42 +141,20 @@ export class PikoDBProvider implements StorageProvider {
     collectionKey: string,
     item: string
   ): Promise<void> {
-    const dbKey = `${this.PREFIX_COLLECTION}${collectionKey}`;
+    const existing = await this.readCollection(collectionKey);
+    if (!existing) return;
 
-    const existingCollection = await this.db.get(this.TABLE_NAME, dbKey);
+    const collection = existing.items.filter((i: string) => i !== item);
 
-    if (!existingCollection) return;
-
-    const decrypted = this.encryption
-      ? this.encryption.decrypt(existingCollection)
-      : existingCollection;
-    let collection = JSON.parse(decrypted);
-    collection = collection.filter((i: string) => i !== item);
-
-    const serialized = JSON.stringify(collection);
-    const storedValue = this.encryption
-      ? this.encryption.encrypt(serialized)
-      : serialized;
-
-    await this.db.write(this.TABLE_NAME, dbKey, storedValue);
+    await this.writeCollection(collectionKey, collection, existing.expiration);
   }
 
   /**
    * @description Get all items in a collection.
    */
   async getCollection(collectionKey: string): Promise<string[]> {
-    const dbKey = `${this.PREFIX_COLLECTION}${collectionKey}`;
-
-    const result = await this.db.get(this.TABLE_NAME, dbKey);
-
-    if (!result) return [];
-
-    const decrypted = this.encryption
-      ? this.encryption.decrypt(result)
-      : result;
-    const collection = JSON.parse(decrypted);
-
-    return collection;
+    const existing = await this.readCollection(collectionKey);
+    return existing ? existing.items : [];
   }
 
   /**
@@ -163,30 +171,16 @@ export class PikoDBProvider implements StorageProvider {
   async removeOldestFromCollection(
     collectionKey: string
   ): Promise<string | null> {
-    const dbKey = `${this.PREFIX_COLLECTION}${collectionKey}`;
+    const existing = await this.readCollection(collectionKey);
+    if (!existing) return null;
 
-    // Get existing collection
-    const existingCollection = await this.db.get(this.TABLE_NAME, dbKey);
-
-    if (!existingCollection) return null;
-
-    // Parse collection
-    const decrypted = this.encryption
-      ? this.encryption.decrypt(existingCollection)
-      : existingCollection;
-    const collection = JSON.parse(decrypted);
+    const collection = existing.items;
     if (collection.length === 0) return null;
 
     // Remove the oldest item (first in the array)
-    const oldest = collection.shift();
+    const oldest = collection.shift() ?? null;
 
-    // Write back the modified collection
-    const serialized = JSON.stringify(collection);
-    const storedValue = this.encryption
-      ? this.encryption.encrypt(serialized)
-      : serialized;
-
-    await this.db.write(this.TABLE_NAME, dbKey, storedValue);
+    await this.writeCollection(collectionKey, collection, existing.expiration);
 
     return oldest;
   }
@@ -196,27 +190,23 @@ export class PikoDBProvider implements StorageProvider {
    * Supports wildcards: * (any characters) and ? (single character).
    */
   async findKeys(pattern: string): Promise<string[]> {
-    // Convert wildcard pattern to regex pattern
+    // Convert wildcard pattern to regex pattern (escape regex specials first)
     const regexPattern = pattern
-      .replace(/\./g, '\\.') // Escape dots
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&') // Escape regex specials
       .replace(/\*/g, '.*') // Convert * to .*
       .replace(/\?/g, '.'); // Convert ? to .
 
     const regex = new RegExp(`^${regexPattern}$`);
 
-    // Get all entries from the table
-    const results = await this.db.get(this.TABLE_NAME);
-
-    // PikoDB returns an array of [key, value] tuples when no key is specified
-    if (!Array.isArray(results)) return [];
+    // Get all keys from the table (avoids reading and cloning every value)
+    const allKeys = await this.db.keys(this.TABLE_NAME);
 
     // Filter and transform keys
-    return results
-      .filter((entry: any) => {
-        const key = entry[0]; // The key is at index 0
-        return typeof key === 'string' && key.startsWith(this.PREFIX_KV);
-      })
-      .map((entry: any) => entry[0].substring(this.PREFIX_KV.length)) // Extract key part after prefix
-      .filter((key: string) => regex.test(key)); // Apply the regex pattern
+    return allKeys
+      .filter(
+        (key) => typeof key === 'string' && key.startsWith(this.PREFIX_KV)
+      )
+      .map((key) => key.substring(this.PREFIX_KV.length)) // Extract key part after prefix
+      .filter((key) => regex.test(key)); // Apply the regex pattern
   }
 }

@@ -156,7 +156,9 @@ export class InMemoryStorageProvider implements StorageProvider {
    * @description Find keys matching a pattern (simple wildcard support).
    */
   async findKeys(pattern: string): Promise<string[]> {
+    // Escape regex special characters, then convert wildcards to regex
     const regexPattern = pattern
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&') // Escape regex specials
       .replace(/\*/g, '.*') // Convert * to .*
       .replace(/\?/g, '.'); // Convert ? to .
 

@@ -60,7 +60,7 @@ export async function startServer(
       email: body.email,
       ip: c.req.socket.remoteAddress
     });
-    if (!result) c.json(null, 404);
+    if (!result) return c.json(null, 404);
 
     return c.json(result, 200);
   });

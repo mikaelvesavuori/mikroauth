@@ -85,7 +85,10 @@ export interface DecodedJwt {
 }
 
 export interface JwtPayload {
-  sub: string; // Email
+  sub: string;
+  username?: string;
+  email?: string;
+  role?: string;
   jti: string; // Unique token ID
   iat?: number; // Issued at timestamp
   exp?: number; // Expiration timestamp
@@ -122,71 +125,6 @@ export interface CreateTokenRequest {
   username?: string;
   role?: string;
   ip?: string;
-}
-
-export interface MagicLinkUrlParams {
-  token: string;
-  email: string;
-  appUrl?: string;
-}
-
-export interface VerifyTokenRequest {
-  token: string;
-  email: string;
-}
-
-export interface SessionInfo {
-  id: string;
-  createdAt: number;
-  lastLogin: number;
-  lastUsed?: number;
-  metadata?: {
-    ip?: string;
-  };
-  isCurrentSession?: boolean;
-}
-
-export interface TokenResponse {
-  accessToken: string;
-  refreshToken: string;
-  exp: number;
-  tokenType: string;
-}
-
-export interface JwtPayload {
-  sub: string;
-  username?: string;
-  email?: string;
-  role?: string;
-  jti: string; // Unique token ID
-  iat?: number; // Issued at timestamp
-  exp?: number; // Expiration timestamp
-  lastLogin: number; // Unix timestamp of the last login
-  metadata?: {
-    ip?: string;
-  };
-}
-
-export interface RequestContext {
-  body?: Record<string, any>;
-  query?: Record<string, any>;
-  headers?: Record<string, any>;
-  ip?: string;
-  log?: {
-    error: (message: string, error: Error) => void;
-    info?: (message: string, ...args: any[]) => void;
-  };
-  user?: {
-    email: string;
-  };
-}
-
-export interface MagicLinkRequest {
-  email: string;
-  ip?: string;
-  metadata?: Record<string, any>;
-  appUrl?: string;
-  subject?: string;
 }
 
 export interface MagicLinkUrlParams {
@@ -310,7 +248,7 @@ export type ServerConfiguration = {
    */
   useHttps: boolean;
   /**
-   * Whether to use HTTPS instead of HTTP
+   * Whether to use HTTP/2 instead of HTTP/1.x
    */
   useHttp2: boolean;
   /**
@@ -325,6 +263,17 @@ export type ServerConfiguration = {
    * Path to SSL CA certificate(s) file (optional)
    */
   sslCa: string;
+  /**
+   * Rate limit configuration for the server.
+   */
+  rateLimit: {
+    enabled: boolean;
+    requestsPerMinute: number;
+  };
+  /**
+   * Domains allowed to make requests, or ['*'] for all.
+   */
+  allowedDomains: string[];
   /**
    * Use debug mode?
    */
